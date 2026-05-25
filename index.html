@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>R&D Loader Fixer</title>
+    <link rel="icon" href="https://www.indeed.com/favicon.ico" type="image/x-icon">
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #f3f2f1;
+            color: #2d2d2d;
+            min-height: 100vh;
+        }
+        .header {
+            background: #2557a7;
+            color: white;
+            padding: 16px 24px;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+        }
+        .header h1 { font-size: 20px; font-weight: 600; }
+        .header .subtitle { font-size: 13px; opacity: 0.85; margin-top: 2px; }
+        .container {
+            max-width: 1100px;
+            margin: 24px auto;
+            padding: 0 16px;
+        }
+
+        .upload-zone {
+            background: white;
+            border: 2px dashed #ccc;
+            border-radius: 12px;
+            padding: 48px 24px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            margin-bottom: 20px;
+        }
+        .upload-zone:hover, .upload-zone.dragover {
+            border-color: #2557a7;
+            background: #f0f5ff;
+        }
+        .upload-zone .icon { font-size: 48px; margin-bottom: 12px; }
+        .upload-zone h2 { font-size: 18px; margin-bottom: 8px; color: #2d2d2d; }
+        .upload-zone p { font-size: 14px; color: #767676; }
+        .upload-zone input { display: none; }
+
+        .card {
+            background: white;
+            border-radius: 12px;
+            padding: 20px 24px;
+            margin-bottom: 16px;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+        }
+        .card h3 {
+            font-size: 16px;
+            margin-bottom: 12px;
+            color: #2d2d2d;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+        .stat-box {
+            background: #f8f9fa;
+            border-radius: 8px;
+            padding: 16px;
+            text-align: center;
+        }
+        .stat-box .number { font-size: 28px; font-weight: 700; color: #2557a7; }
+        .stat-box .label { font-size: 12px; color: #767676; margin-top: 4px; }
+        .stat-box.warning .number { color: #d93025; }
+        .stat-box.success .number { color: #1e8e3e; }
+
+        .table-wrap {
+            overflow-x: auto;
+            max-height: 400px;
+            overflow-y: auto;
+            border: 1px solid #e8e8e8;
+            border-radius: 8px;
+        }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        thead th {
+            background: #2557a7;
+            color: white;
+            padding: 10px 12px;
+            text-align: left;
+            position: sticky;
+            top: 0;
+            z-index: 2;
+            white-space: nowrap;
+        }
+        tbody td {
+            padding: 8px 12px;
+            border-bottom: 1px solid #f0f0f0;
+            white-space: nowrap;
+        }
+        tbody tr:hover { background: #f8f9fa; }
+        .fixed-cell { background: #fef7e0; font-weight: 600; }
+        .fixed-val { color: #1e8e3e; }
+
+        .btn-row { display: flex; gap: 12px; flex-wrap: wrap; }
+        .btn {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .btn:hover { transform: translateY(-1px); }
+        .btn:active { transform: translateY(0); }
+        .btn-primary { background: #2557a7; color: white; }
+        .btn-primary:hover { background: #1a4a9a; }
+        .btn-secondary { background: #e8e8e8; color: #2d2d2d; }
+        .btn-secondary:hover { background: #d4d4d4; }
+
+        .toast {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            background: #2d2d2d;
+            color: white;
+            padding: 12px 20px;
+            border-radius: 8px;
+            font-size: 14px;
+            opacity: 0;
+            transform: translateY(10px);
+            transition: all 0.3s;
+            z-index: 100;
+            max-width: 400px;
+        }
+        .toast.show { opacity: 1; transform: translateY(0); }
+        .toast.success { background: #1e8e3e; }
+        .toast.error { background: #d93025; }
+
+        .hidden { display: none; }
+
+        .file-info {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: #e8f0fe;
+            border-radius: 8px;
+            padding: 12px 16px;
+            margin-bottom: 16px;
+        }
+        .file-info .name { font-weight: 600; font-size: 14px; }
+        .file-info .meta { font-size: 12px; color: #767676; }
+        .file-info .clear-btn {
+            background: none;
+            border: none;
+            color: #2557a7;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 600;
+            text-decoration: underline;
+        }
+
+        .settings-row {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            margin-bottom: 12px;
+            flex-wrap: wrap;
+        }
+        .settings-row label { font-size: 13px; font-weight: 600; color: #555; }
+        .checkbox-label {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 13px;
+            cursor: pointer;
+        }
+        .checkbox-label input { cursor: pointer; }
+
+        .format-match {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 14px;
+            border-radius: 8px;
+            font-size: 13px;
+            margin-bottom: 12px;
+        }
+        .format-match.good { background: #e6f4ea; color: #1e8e3e; }
+        .format-match.warn { background: #fef7e0; color: #b06000; }
+        .format-match .icon { font-size: 16px; }
+
+        .how-it-works { font-size: 13px; color: #555; line-height: 1.6; }
+        .how-it-works code {
+            background: #f0f0f0;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 12px;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div>
+            <h1>R&D Loader Fixer</h1>
+            <div class="subtitle">Fix AUG project codes &amp; output in Workday Adaptive template format</div>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="upload-zone" id="uploadZone">
+            <div class="icon">&#128196;</div>
+            <h2>Drop your R&D Loader file here</h2>
+            <p>CSV or Excel (.xlsx) &mdash; outputs in Workday Adaptive "Forecast Template" format</p>
+            <input type="file" id="fileInput" accept=".csv,.xlsx,.xls">
+        </div>
+
+        <div class="file-info hidden" id="fileInfo">
+            <div>
+                <div class="name" id="fileName"></div>
+                <div class="meta" id="fileMeta"></div>
+            </div>
+            <button class="clear-btn" onclick="resetAll()">Clear &amp; upload new file</button>
+        </div>
+
+        <div id="results" class="hidden">
+            <div class="stats" id="statsGrid"></div>
+
+            <div class="card">
+                <h3>&#9881; Output Settings</h3>
+                <div class="format-match good" id="formatStatus">
+                    <span class="icon">&#10003;</span>
+                    <span>Output will match Workday "Forecast Template" format</span>
+                </div>
+                <div class="settings-row">
+                    <label class="checkbox-label">
+                        <input type="checkbox" id="uppercaseAug" checked>
+                        Normalize to uppercase (AUG-XXXX)
+                    </label>
+                </div>
+            </div>
+
+            <div class="card">
+                <h3>&#128269; Affected Rows Preview</h3>
+                <div class="table-wrap" id="previewTable"></div>
+            </div>
+
+            <div class="card">
+                <div class="btn-row">
+                    <button class="btn btn-primary" onclick="downloadFixed()">&#11015; Download Fixed .xlsx (Workday Ready)</button>
+                    <button class="btn btn-secondary" onclick="downloadOriginal()">&#128196; Download Original (unchanged)</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="card" id="howItWorks">
+            <h3>&#128161; How It Works</h3>
+            <div class="how-it-works">
+                <p>The R&D Loader has Project codes like <code>AUG-4471</code>, <code>AUG-490</code> in column F.
+                Excel interprets these as dates (August 4471) and silently corrupts them.</p>
+                <br>
+                <p><strong>This tool:</strong></p>
+                <ol style="margin-left: 20px; margin-top: 4px;">
+                    <li>Reads your CSV or Excel file and detects all AUG codes at risk</li>
+                    <li>Protects project codes so they stay as text</li>
+                    <li>Converts date columns to Excel serial numbers (Workday format)</li>
+                    <li>Outputs as .xlsx with sheet name "Forecast Template", 3 blank leading rows, and the Project column formatted as Text</li>
+                </ol>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+
+    <script>
+    let parsedData = null;
+    let headerRow = null;
+    let dataRows = null;
+    let fileName = '';
+    let fixedCount = 0;
+    let affectedRows = [];
+    let dateColIndices = [];
+
+    const MONTH_PATTERN = /^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[-\s]/i;
+    const AUG_PATTERN = /^(AUG)[-\s](\d+)/i;
+    const DATE_SERIAL_IN_PROJECT = /^\d{5}$/;
+    const DATE_HEADER_PATTERN = /^\d{1,2}\/\d{1,2}\/\d{4}$/;
+
+    // Convert "M/D/YYYY" to Excel serial number
+    function dateToSerial(dateStr) {
+        const m = dateStr.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+        if (!m) return null;
+        const month = parseInt(m[1]), day = parseInt(m[2]), year = parseInt(m[3]);
+        const d = new Date(year, month - 1, day);
+        // Excel epoch: Jan 1, 1900 = serial 1, with the Lotus 1-2-3 leap year bug (+1)
+        const epoch = new Date(1899, 11, 30);
+        const diff = Math.round((d - epoch) / 86400000);
+        return diff;
+    }
+
+    // Upload zone
+    const uploadZone = document.getElementById('uploadZone');
+    const fileInput = document.getElementById('fileInput');
+
+    uploadZone.addEventListener('click', () => fileInput.click());
+    uploadZone.addEventListener('dragover', (e) => { e.preventDefault(); uploadZone.classList.add('dragover'); });
+    uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragover'));
+    uploadZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        uploadZone.classList.remove('dragover');
+        if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+    });
+    fileInput.addEventListener('change', (e) => {
+        if (e.target.files.length) handleFile(e.target.files[0]);
+    });
+
+    function handleFile(file) {
+        fileName = file.name;
+        const ext = fileName.split('.').pop().toLowerCase();
+        if (!['csv', 'xlsx', 'xls'].includes(ext)) {
+            showToast('Please upload a CSV or Excel file', 'error');
+            return;
+        }
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            try {
+                if (ext === 'csv') parseCSV(e.target.result);
+                else parseExcel(e.target.result);
+            } catch (err) {
+                showToast('Error reading file: ' + err.message, 'error');
+            }
+        };
+        if (ext === 'csv') reader.readAsText(file);
+        else reader.readAsArrayBuffer(file);
+    }
+
+    function parseCSV(text) {
+        const rows = [];
+        let current = '', inQuotes = false, row = [];
+        for (let i = 0; i < text.length; i++) {
+            const ch = text[i];
+            if (ch === '"') {
+                if (inQuotes && text[i + 1] === '"') { current += '"'; i++; }
+                else inQuotes = !inQuotes;
+            } else if (ch === ',' && !inQuotes) {
+                row.push(current); current = '';
+            } else if ((ch === '\n' || ch === '\r') && !inQuotes) {
+                if (ch === '\r' && text[i + 1] === '\n') i++;
+                row.push(current); current = '';
+                rows.push(row); row = [];
+            } else {
+                current += ch;
+            }
+        }
+        if (current || row.length) { row.push(current); rows.push(row); }
+        processRows(rows);
+    }
+
+    function parseExcel(buffer) {
+        const wb = XLSX.read(buffer, { type: 'array', raw: true, cellDates: false });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' });
+
+        const headerIdx = rows.findIndex(r => r.some(c => String(c).includes('1_Project')));
+        if (headerIdx >= 0) {
+            const projCol = rows[headerIdx].indexOf('1_Project');
+            if (projCol >= 0) {
+                for (let i = headerIdx + 1; i < rows.length; i++) {
+                    const val = rows[i][projCol];
+                    if (typeof val === 'number' && val > 10000) {
+                        const date = XLSX.SSF.parse_date_code(val);
+                        if (date && date.m >= 1 && date.m <= 12) {
+                            const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+                            rows[i][projCol] = months[date.m - 1] + '-' + date.y;
+                        }
+                    }
+                }
+            }
+        }
+
+        const stringRows = rows.map(r => r.map(c => String(c ?? '')));
+        processRows(stringRows);
+    }
+
+    function processRows(rows) {
+        let headerIdx = -1;
+        for (let i = 0; i < Math.min(rows.length, 10); i++) {
+            if (rows[i].some(c => c === '1_Project' || c === 'GL_Category')) {
+                headerIdx = i;
+                break;
+            }
+        }
+        if (headerIdx === -1) {
+            showToast('Could not find header row (looking for 1_Project or GL_Category)', 'error');
+            return;
+        }
+
+        headerRow = rows[headerIdx];
+        dataRows = rows.slice(headerIdx + 1).filter(r => r.some(c => c.trim() !== ''));
+
+        // Identify date columns (headers like "5/1/2026")
+        dateColIndices = [];
+        headerRow.forEach((h, i) => {
+            if (DATE_HEADER_PATTERN.test(h.trim())) dateColIndices.push(i);
+        });
+
+        parsedData = {
+            leadingRows: rows.slice(0, headerIdx),
+            header: headerRow,
+            data: dataRows
+        };
+
+        analyzeAndDisplay();
+    }
+
+    function analyzeAndDisplay() {
+        const projCol = headerRow.indexOf('1_Project');
+        fixedCount = 0;
+        affectedRows = [];
+        const colsWithIssues = {};
+
+        for (let rowIdx = 0; rowIdx < dataRows.length; rowIdx++) {
+            const row = dataRows[rowIdx];
+            let rowAffected = false;
+            let rowFixes = {};
+
+            for (let colIdx = 0; colIdx < row.length; colIdx++) {
+                const val = row[colIdx].trim();
+                if (MONTH_PATTERN.test(val) || DATE_SERIAL_IN_PROJECT.test(val)) {
+                    if (colIdx === projCol || AUG_PATTERN.test(val)) {
+                        rowAffected = true;
+                        fixedCount++;
+                        rowFixes[colIdx] = val;
+                        if (!colsWithIssues[colIdx]) colsWithIssues[colIdx] = 0;
+                        colsWithIssues[colIdx]++;
+                    }
+                }
+            }
+            if (rowAffected) affectedRows.push({ rowIdx, fixes: rowFixes });
+        }
+
+        document.getElementById('uploadZone').classList.add('hidden');
+        document.getElementById('fileInfo').classList.remove('hidden');
+        document.getElementById('results').classList.remove('hidden');
+
+        document.getElementById('fileName').textContent = fileName;
+        document.getElementById('fileMeta').textContent =
+            `${dataRows.length} data rows • ${headerRow.length} columns • ${dateColIndices.length} date columns • Header at row ${parsedData.leadingRows.length + 1}`;
+
+        const statsHTML = `
+            <div class="stat-box">
+                <div class="number">${dataRows.length.toLocaleString()}</div>
+                <div class="label">Total Rows</div>
+            </div>
+            <div class="stat-box warning">
+                <div class="number">${affectedRows.length.toLocaleString()}</div>
+                <div class="label">Rows with AUG Codes</div>
+            </div>
+            <div class="stat-box warning">
+                <div class="number">${fixedCount.toLocaleString()}</div>
+                <div class="label">Values to Protect</div>
+            </div>
+            <div class="stat-box success">
+                <div class="number">${dateColIndices.length}</div>
+                <div class="label">Date Cols &#8594; Serial</div>
+            </div>
+        `;
+        document.getElementById('statsGrid').innerHTML = statsHTML;
+        buildPreview();
+    }
+
+    function buildPreview() {
+        const projCol = headerRow.indexOf('1_Project');
+        const showCols = [0, 2, 5, 6, 7];
+        const validCols = showCols.filter(i => i < headerRow.length);
+        const uppercase = document.getElementById('uppercaseAug').checked;
+
+        let html = '<table><thead><tr><th>#</th>';
+        validCols.forEach(i => {
+            const name = headerRow[i] || `Col ${i}`;
+            html += `<th>${escapeHtml(name)}${i === projCol ? ' &#9888;' : ''}</th>`;
+        });
+        html += '</tr></thead><tbody>';
+
+        const previewRows = affectedRows.slice(0, 50);
+        previewRows.forEach(({ rowIdx, fixes }) => {
+            const row = dataRows[rowIdx];
+            html += '<tr>';
+            html += `<td>${rowIdx + 1}</td>`;
+            validCols.forEach(colIdx => {
+                const val = (row[colIdx] || '').trim();
+                if (fixes[colIdx] !== undefined) {
+                    const fixedVal = uppercase ? val.replace(/^(aug)/i, 'AUG') : val;
+                    html += `<td class="fixed-cell"><span class="fixed-val">${escapeHtml(fixedVal)}</span></td>`;
+                } else {
+                    html += `<td>${escapeHtml(val)}</td>`;
+                }
+            });
+            html += '</tr>';
+        });
+
+        if (affectedRows.length > 50) {
+            html += `<tr><td colspan="${validCols.length + 1}" style="text-align:center;color:#767676;padding:12px;">
+                ... and ${affectedRows.length - 50} more rows</td></tr>`;
+        }
+        html += '</tbody></table>';
+        document.getElementById('previewTable').innerHTML = html;
+    }
+
+    document.getElementById('uppercaseAug').addEventListener('change', buildPreview);
+
+    function getFixedData() {
+        const projCol = headerRow.indexOf('1_Project');
+        const uppercase = document.getElementById('uppercaseAug').checked;
+
+        return dataRows.map(row => {
+            return row.map((val, colIdx) => {
+                const trimmed = val.trim();
+                if (AUG_PATTERN.test(trimmed) || (colIdx === projCol && MONTH_PATTERN.test(trimmed))) {
+                    return uppercase ? trimmed.replace(/^(aug)/i, 'AUG') : trimmed;
+                }
+                return val;
+            });
+        });
+    }
+
+    function downloadFixed() {
+        const fixedData = getFixedData();
+        const projCol = headerRow.indexOf('1_Project');
+
+        // Ensure exactly 3 blank leading rows (Workday template format)
+        const leadingRows = [[], [], []];
+
+        // Keep original headers (no " Code" suffix — matches Workday template)
+        const header = [...parsedData.header];
+
+        const allRows = [...leadingRows, header, ...fixedData];
+
+        const wb = XLSX.utils.book_new();
+        const ws = XLSX.utils.aoa_to_sheet(allRows);
+
+        const range = XLSX.utils.decode_range(ws['!ref']);
+
+        // Format Project column as Text so Excel won't auto-convert AUG codes
+        for (let r = range.s.r; r <= range.e.r; r++) {
+            const cellAddr = XLSX.utils.encode_cell({ r, c: projCol });
+            if (ws[cellAddr]) {
+                ws[cellAddr].t = 's';
+                ws[cellAddr].z = '@';
+            }
+        }
+
+        // Convert date header columns to Excel serial numbers
+        const headerRowIdx = 3; // row index of header (0-based, after 3 blank rows)
+        for (const colIdx of dateColIndices) {
+            const headerAddr = XLSX.utils.encode_cell({ r: headerRowIdx, c: colIdx });
+            if (ws[headerAddr]) {
+                const dateStr = ws[headerAddr].v;
+                const serial = dateToSerial(dateStr);
+                if (serial !== null) {
+                    ws[headerAddr] = { t: 'n', v: serial, z: 'M/D/YYYY' };
+                }
+            }
+        }
+
+        // Set column widths
+        if (!ws['!cols']) ws['!cols'] = [];
+        ws['!cols'][projCol] = { wch: 14 };
+        ws['!cols'][0] = { wch: 20 };  // GL_Category
+        ws['!cols'][2] = { wch: 28 };  // Department
+        ws['!cols'][6] = { wch: 24 };  // Supplier
+
+        // Sheet name matches Workday template
+        XLSX.utils.book_append_sheet(wb, ws, 'Forecast Template');
+
+        const outName = fileName.replace(/\.\w+$/, '') + '_FIXED.xlsx';
+        XLSX.writeFile(wb, outName);
+        showToast('Downloaded Workday-ready .xlsx — "Forecast Template" sheet, dates as serials, AUG codes protected', 'success');
+    }
+
+    function downloadOriginal() {
+        const allRows = [...parsedData.leadingRows, parsedData.header, ...dataRows];
+        const wb = XLSX.utils.book_new();
+        const ws = XLSX.utils.aoa_to_sheet(allRows);
+        XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
+        const ext = fileName.split('.').pop().toLowerCase();
+        XLSX.writeFile(wb, fileName, ext === 'csv' ? { bookType: 'csv' } : undefined);
+        showToast('Downloaded original file (unchanged)', 'success');
+    }
+
+    function resetAll() {
+        parsedData = null;
+        headerRow = null;
+        dataRows = null;
+        fileName = '';
+        fixedCount = 0;
+        affectedRows = [];
+        dateColIndices = [];
+        document.getElementById('uploadZone').classList.remove('hidden');
+        document.getElementById('fileInfo').classList.add('hidden');
+        document.getElementById('results').classList.add('hidden');
+        document.getElementById('fileInput').value = '';
+    }
+
+    function escapeHtml(str) {
+        const div = document.createElement('div');
+        div.textContent = str;
+        return div.innerHTML;
+    }
+
+    function showToast(msg, type = '') {
+        const toast = document.getElementById('toast');
+        toast.textContent = msg;
+        toast.className = 'toast show' + (type ? ' ' + type : '');
+        setTimeout(() => toast.className = 'toast', 4000);
+    }
+    </script>
+</body>
+</html>
